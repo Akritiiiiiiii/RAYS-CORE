@@ -128,19 +128,19 @@ class GitStatusSummarizer:
             status_output = self.get_git_status()
         except GitError as e:
             return f"Git error: {e}"
-        
+
         if not status_output:
             return "Codebase is clean (no changes since last commit)."
-        
+
         rays_ui.print_sub_phase("Summarizing code changes")
-        
+
         prompt = self.prompts.get('summarize_git_status', '').format(
             git_status_output=status_output
         )
-        
+
         if not prompt:
             return f"Git Status Output:\n{status_output}"
-            
+
         try:
             with rays_ui.thinking("Analyzing git status"):
                 summary = self.ai_client.generate_text(prompt)
@@ -218,4 +218,48 @@ class GitStatusSummarizer:
                     return
         except GitError as e:
             rays_ui.print_warning(f"Git error: {e}")
-        except
+        except (KeyboardInterrupt, EOFError):
+            print()
+        finally:
+            if added and not committed:
+                try:
+                    self.unstage(added)
+                except GitError as e:
+                    rays_ui.print_warning(f"Could not unstage: {e}")
+                rays_ui.print_info("Commit cancelled.", force=True)
+            self.codebase_root = original_root
+
+
+def main():
+    """Standalone entry point for the tool."""
+    codebase_root = Path.cwd().resolve()
+
+    # Load config
+    config_path = codebase_root / "config.yaml"
+    if not config_path.exists():
+        # Try finding it in the same directory as the script
+        config_path = Path(__file__).parent / "config.yaml"
+
+    if not config_path.exists():
+        print("Error: config.yaml not found!")
+        sys.exit(1)
+
+    with open(config_path) as f:
+        config = yaml.safe_load(f)
+
+    # Initialize AI client
+    ai_client = AIClient({
+        'provider': config['llm']['provider'],
+        'model': config['llm']['model'],
+        'base_url': config['llm']['ollama_endpoint'].replace('/api/generate', '').replace('/api', ''),
+        'api_key': config['llm'].get('api_key', ''),
+    })
+
+    summarizer = GitStatusSummarizer(codebase_root, ai_client, config)
+    summary = summarizer.summarize()
+
+    # Print the summary in a box
+    rays_ui.print_box("Git Change Summary", summary, rays_ui.C_VIOLET)
+
+if __name__ == "__main__":
+    main()
