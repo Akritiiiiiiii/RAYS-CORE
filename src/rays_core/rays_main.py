@@ -1157,6 +1157,10 @@ def main():
                         rays_ui.print_box("Git Change Summary", summary, rays_ui.C_VIOLET)
                         continue
 
+                    elif cmd == '/commit':
+                        GitStatusSummarizer(rays.codebase_root, rays.ai_client, rays.config).safe_commit()
+                        continue
+
                     elif cmd == '/mcp':
                         status = rays.agent_orchestrator.list_mcp_status()
                         rays_ui.print_box("MCP Status", status, rays_ui.C_VIOLET)
